@@ -1,0 +1,27 @@
+---
+description: Primary text on light controls must stay dark and high-contrast
+alwaysApply: true
+---
+
+# 主要信息醒目原则
+
+控件或卡片是浅色/白色时，其上的主要文字必须用深色（近黑），保持高对比、一眼可读。
+
+- 问候语、计时数字、标题、进度数字等主信息优先保证醒目
+- 不要因为背景图模式把整页文字统一改成白色，再指望浅色控件上的字自动变深
+- CSS 变量 `--ink` 变了不等于继承的 `color` 会变；浅色容器要显式写 `color`，关键主信息可再单独指定深色
+- 只有直接叠在深色风景背景上的文字，才用白色 + 阴影
+
+```css
+/* ❌ 浅色控件上字仍是白 */
+[data-scenery="on"] { --ink: #fff; }
+[data-scenery="on"] .day-card { --ink: #2d2a26; } /* 子元素仍继承白色 */
+
+/* ✅ 浅色控件显式恢复深色字 */
+[data-scenery="on"] .day-card,
+[data-scenery="on"] .timer-content {
+  --ink: #2d2a26;
+  color: var(--ink);
+}
+[data-scenery="on"] #timer-display { color: #2d2a26; }
+```

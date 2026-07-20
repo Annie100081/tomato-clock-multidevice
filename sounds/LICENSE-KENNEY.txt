@@ -1,0 +1,13 @@
+Kenney sound assets used by 番茄一刻
+
+Sources:
+- Interface Sounds (pluck / glass) — https://kenney.nl/assets/interface-sounds
+- Music Jingles (pizzicato / 8-bit) — https://kenney.nl/assets/music-jingles
+
+Created/distributed by Kenney (www.kenney.nl)
+
+License: Creative Commons Zero (CC0)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+Free to use in personal, educational and commercial projects.
+Attribution is appreciated but not required.

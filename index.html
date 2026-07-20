@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4efe5">
+  <meta name="description" content="一款安静、离线、本地优先的番茄时钟。">
+  <title>番茄一刻</title>
+  <link rel="stylesheet" href="./index.css">
+  <link rel="icon" type="image/png" href="./icons/favicon.png">
+  <link rel="apple-touch-icon" href="./icons/appletouch.png">
+  <link rel="manifest" href="./site.webmanifest">
+</head>
+<body>
+  <div class="scenery-layer" id="scenery-layer" aria-hidden="true"></div>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="番茄一刻首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="M15.7 8.5c-5.8 0-10.5 4.2-10.5 9.5 0 5.6 4.7 10 10.8 10s10.8-4.4 10.8-10c0-5.3-4.7-9.5-10.5-9.5h-.6Z"/><path class="leaf" d="M16.2 9.6c-.3-3.1 1-5.2 3.7-6.3.6 2.9-.4 5.1-3.7 6.3Zm-.7-.5c-1.6-2.1-3.6-2.8-6-2.1 1.1 2.5 3.1 3.2 6 2.1Z"/></svg>
+        </span>
+        <span>番茄一刻</span>
+      </a>
+      <nav class="view-tabs" aria-label="页面导航">
+        <button class="tab is-active" data-view="focus">专注</button>
+        <button class="tab" data-view="insights">回顾</button>
+      </nav>
+      <button class="icon-button" id="open-settings" aria-label="打开偏好设置" title="偏好设置">
+        <svg viewBox="0 0 24 24"><path d="M12 15.25A3.25 3.25 0 1 0 12 8.75a3.25 3.25 0 0 0 0 6.5Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15 1.7 1.7 0 0 0 3.08 14H3v-4h.08A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 10 3.08V3h4v.08a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9 1.7 1.7 0 0 0 20.92 10H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg>
+      </button>
+    </header>
+
+    <main>
+      <section class="view focus-view is-visible" id="focus-view" aria-labelledby="focus-heading">
+        <div class="focus-layout">
+          <aside class="day-card">
+            <p class="eyebrow" id="today-label">今天</p>
+            <h2 id="day-greeting">早上好</h2>
+            <p class="gentle-copy" id="day-message">把注意力放回这一刻。</p>
+
+            <div class="daily-progress">
+              <div class="progress-copy">
+                <span>今日进度</span>
+                <strong><span id="today-count">0</span>/<span id="daily-goal-label">6</span></strong>
+              </div>
+              <div class="progress-track" aria-label="今日目标进度">
+                <span id="daily-progress-bar"></span>
+              </div>
+            </div>
+
+            <div class="tomato-row" id="tomato-row" aria-label="今日完成的番茄"></div>
+
+            <blockquote id="daily-quote">“完成，比完美更接近目标。”</blockquote>
+          </aside>
+
+          <section class="timer-stage" aria-labelledby="focus-heading">
+            <div class="mode-switch" role="group" aria-label="计时模式">
+              <button class="mode-button is-active" data-mode="focus">专注</button>
+              <button class="mode-button" data-mode="shortBreak">小憩</button>
+              <button class="mode-button" data-mode="longBreak">长休息</button>
+            </div>
+
+            <div class="timer-wrap">
+              <svg class="timer-ring" viewBox="0 0 320 320" aria-hidden="true">
+                <circle class="ring-track" cx="160" cy="160" r="142"></circle>
+                <circle class="ring-progress" id="ring-progress" cx="160" cy="160" r="142" pathLength="100"></circle>
+              </svg>
+              <div class="timer-content">
+                <p class="timer-kicker" id="focus-heading">准备专注</p>
+                <time id="timer-display" datetime="PT25M">25:00</time>
+                <button class="task-button" id="task-button">
+                  <span id="task-label">写下这次要完成的事</span>
+                  <svg viewBox="0 0 20 20"><path d="m7 4 6 6-6 6"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="timer-actions">
+              <button class="round-button" id="reset-timer" aria-label="重新开始" title="重新开始">
+                <svg viewBox="0 0 24 24"><path d="M4.9 7.7A8 8 0 1 1 4 12"/><path d="M4 4v4h4"/></svg>
+              </button>
+              <button class="primary-button" id="toggle-timer">
+                <svg class="play-icon" viewBox="0 0 24 24"><path d="m9 6 9 6-9 6V6Z"/></svg>
+                <svg class="pause-icon" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>
+                <span>开始专注</span>
+              </button>
+              <button class="round-button" id="skip-timer" aria-label="跳到下一阶段" title="下一阶段">
+                <svg viewBox="0 0 24 24"><path d="m6 6 8 6-8 6V6Z"/><path d="M17 6v12"/></svg>
+              </button>
+            </div>
+            <p class="shortcut-hint">按空格键开始或暂停</p>
+          </section>
+        </div>
+
+        <section class="recent-section" aria-labelledby="recent-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">落下的脚印</p>
+              <h2 id="recent-title">今天的专注</h2>
+            </div>
+            <button class="text-button" data-switch-view="insights">查看全部 <span>→</span></button>
+          </div>
+          <div class="empty-state" id="recent-empty">
+            <span class="empty-icon">○</span>
+            <p>第一颗番茄还在等你。</p>
+          </div>
+          <ul class="session-list" id="recent-list"></ul>
+        </section>
+      </section>
+
+      <section class="view insights-view" id="insights-view" aria-labelledby="insights-title">
+        <div class="insights-heading">
+          <div>
+            <p class="eyebrow">你的时间，有迹可循</p>
+            <h1 id="insights-title">专注回顾</h1>
+          </div>
+          <button class="secondary-button" id="export-data">
+            <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 17v3h14v-3"/></svg>
+            导出记录
+          </button>
+        </div>
+
+        <div class="stat-grid">
+          <article class="stat-card">
+            <span>今日专注</span>
+            <strong id="stat-today-minutes">0<small>分钟</small></strong>
+            <p id="stat-today-sessions">0 个番茄</p>
+          </article>
+          <article class="stat-card">
+            <span>本周专注</span>
+            <strong id="stat-week-minutes">0<small>分钟</small></strong>
+            <p id="stat-week-sessions">0 个番茄</p>
+          </article>
+          <article class="stat-card accent-stat">
+            <span>连续专注</span>
+            <strong id="stat-streak">0<small>天</small></strong>
+            <p>保持自己的节奏</p>
+          </article>
+        </div>
+
+        <div class="insights-grid">
+          <article class="chart-card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">最近 7 天</p>
+                <h2>专注时长</h2>
+              </div>
+              <span class="legend"><i></i> 分钟</span>
+            </div>
+            <div class="bar-chart" id="week-chart"></div>
+          </article>
+          <article class="history-card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">最近完成</p>
+                <h2>时间记录</h2>
+              </div>
+              <button class="text-button danger" id="clear-history">清空</button>
+            </div>
+            <div class="empty-state compact" id="history-empty"><p>完成一次专注后，记录会出现在这里。</p></div>
+            <ul class="session-list full-list" id="history-list"></ul>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="task-modal" aria-hidden="true">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
+      <button class="modal-close" data-close-modal aria-label="关闭">×</button>
+      <p class="eyebrow">给注意力一个落点</p>
+      <h2 id="task-modal-title">这次想完成什么？</h2>
+      <form id="task-form">
+        <input id="task-input" type="text" maxlength="80" placeholder="例如：完成周报初稿" autocomplete="off">
+        <div class="modal-actions">
+          <button class="secondary-button" type="button" id="clear-task">不设任务</button>
+          <button class="primary-button small" type="submit">保存</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="celebration-modal" aria-hidden="true">
+    <section class="modal celebration" role="dialog" aria-modal="true" aria-labelledby="celebration-title">
+      <div class="celebration-mark" aria-hidden="true">✓</div>
+      <p class="eyebrow">又向前了一点</p>
+      <h2 id="celebration-title">这一刻，完成了。</h2>
+      <p id="celebration-copy">你刚刚为重要的事投入了 25 分钟。</p>
+      <div class="celebration-stats">
+        <span>今日第 <strong id="celebration-count">1</strong> 颗番茄</span>
+        <span>累计 <strong id="celebration-minutes">25</strong> 分钟</span>
+      </div>
+      <button class="primary-button small" id="celebration-next">收下，去休息</button>
+    </section>
+  </div>
+
+  <aside class="settings-panel" id="settings-panel" aria-hidden="true">
+    <div class="settings-header">
+      <div>
+        <p class="eyebrow">只留下适合你的节奏</p>
+        <h2>偏好设置</h2>
+      </div>
+      <button class="modal-close" id="close-settings" aria-label="关闭">×</button>
+    </div>
+    <form id="settings-form">
+      <fieldset>
+        <legend>计时长度</legend>
+        <div class="input-grid">
+          <label>专注 <span><input id="focus-minutes" type="number" min="1" max="120"> 分钟</span></label>
+          <label>小憩 <span><input id="short-minutes" type="number" min="1" max="60"> 分钟</span></label>
+          <label>长休息 <span><input id="long-minutes" type="number" min="1" max="90"> 分钟</span></label>
+          <label>长休息间隔 <span><input id="long-gap" type="number" min="1" max="12"> 次</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>每日目标</legend>
+        <label class="range-label">
+          <span>每天完成 <strong id="goal-output">6</strong> 颗番茄</span>
+          <input id="daily-goal" type="range" min="1" max="12">
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>界面色调</legend>
+        <div class="theme-options">
+          <label><input type="radio" name="theme" value="clay"><i class="theme-clay"></i><span>陶土</span></label>
+          <label><input type="radio" name="theme" value="forest"><i class="theme-forest"></i><span>松林</span></label>
+          <label><input type="radio" name="theme" value="ocean"><i class="theme-ocean"></i><span>潮汐</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>景观窗</legend>
+        <label class="toggle-row"><span>开启景观窗</span><input id="scenery-enabled" type="checkbox"><i></i></label>
+        <div class="scenery-uploader">
+          <div class="scenery-preview" id="scenery-preview" data-empty="true">
+            <span>还没有背景图片</span>
+          </div>
+          <div class="scenery-buttons">
+            <label class="secondary-button scenery-upload-btn">
+              选择背景图片
+              <input id="scenery-file" type="file" accept="image/*" hidden>
+            </label>
+            <button type="button" class="text-button danger" id="scenery-remove" hidden>移除</button>
+          </div>
+        </div>
+        <p class="scenery-hint">前景仍是番茄时钟，图片只作背景。图片会压缩后仅保存在这台电脑，推荐使用横向风景照。</p>
+      </fieldset>
+      <fieldset>
+        <legend>结束提醒</legend>
+        <label class="toggle-row"><span>开启提示音</span><input id="sound-enabled" type="checkbox"><i></i></label>
+        <div class="sound-slots">
+          <div class="sound-slot" data-sound-kind="focus">
+            <div class="sound-slot-head">
+              <strong>专注结束</strong>
+              <span class="sound-slot-label" id="sound-label-focus">默认 · 柔和合成</span>
+            </div>
+            <div class="sound-presets" role="radiogroup" aria-label="专注结束音效备选">
+              <label><input type="radio" name="sound-focus" value="default" checked><span>默认合成</span></label>
+              <label><input type="radio" name="sound-focus" value="pluck"><span>轻拨弦</span></label>
+              <label><input type="radio" name="sound-focus" value="glass"><span>玻璃叮</span></label>
+              <label><input type="radio" name="sound-focus" value="custom"><span>自定义</span></label>
+            </div>
+            <div class="sound-slot-actions">
+              <button type="button" class="secondary-button small-action" data-preview-sound="focus">试听</button>
+              <label class="secondary-button small-action scenery-upload-btn">
+                上传
+                <input id="sound-file-focus" type="file" accept="audio/*" hidden>
+              </label>
+              <button type="button" class="text-button danger" id="sound-reset-focus" hidden>恢复默认</button>
+            </div>
+          </div>
+          <div class="sound-slot" data-sound-kind="break">
+            <div class="sound-slot-head">
+              <strong>休息结束</strong>
+              <span class="sound-slot-label" id="sound-label-break">默认 · 惊喜合成</span>
+            </div>
+            <div class="sound-presets" role="radiogroup" aria-label="休息结束音效备选">
+              <label><input type="radio" name="sound-break" value="default" checked><span>默认惊喜</span></label>
+              <label><input type="radio" name="sound-break" value="pizzicato"><span>拨弦短句</span></label>
+              <label><input type="radio" name="sound-break" value="8bit"><span>8-bit 通关</span></label>
+              <label><input type="radio" name="sound-break" value="custom"><span>自定义</span></label>
+            </div>
+            <div class="sound-slot-actions">
+              <button type="button" class="secondary-button small-action" data-preview-sound="break">试听</button>
+              <label class="secondary-button small-action scenery-upload-btn">
+                上传
+                <input id="sound-file-break" type="file" accept="audio/*" hidden>
+              </label>
+              <button type="button" class="text-button danger" id="sound-reset-break" hidden>恢复默认</button>
+            </div>
+          </div>
+        </div>
+        <p class="scenery-hint">可直接切换内置备选；也可以上传自己的 mp3 / wav / m4a（建议小于 800KB）。内置音效来自 Kenney（CC0）。</p>
+        <label class="toggle-row"><span>系统通知</span><input id="notifications-enabled" type="checkbox"><i></i></label>
+        <label class="toggle-row"><span>自动开始休息</span><input id="auto-break" type="checkbox"><i></i></label>
+      </fieldset>
+      <button class="primary-button save-settings" type="submit">保存设置</button>
+      <p class="local-note">所有设置与专注记录仅保存在这台电脑的浏览器中。</p>
+    </form>
+  </aside>
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./index.js"></script>
+</body>
+</html>

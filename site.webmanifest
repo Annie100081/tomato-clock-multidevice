@@ -1,0 +1,16 @@
+{
+  "name": "番茄一刻",
+  "short_name": "番茄一刻",
+  "start_url": "./index.html",
+  "description": "一款安静、离线、本地优先的番茄时钟。",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "./icons/icon192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icons/maskable512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "theme_color": "#f4efe5",
+  "background_color": "#f4efe5",
+  "display": "standalone"
+}
