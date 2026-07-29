@@ -5,6 +5,7 @@ const SOUND_KEYS = {
   break: "fanqie-yike-sound-break-v1",
 };
 const MAX_SOUND_BYTES = 800 * 1024;
+const AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".webm", ".mp4"];
 const SOUND_PRESETS = {
   focus: {
     default: { label: "默认 · 柔和合成", file: null },
@@ -298,10 +299,36 @@ function persistCustomSound(kind, sound) {
   try {
     if (sound) localStorage.setItem(SOUND_KEYS[kind], JSON.stringify(sound));
     else localStorage.removeItem(SOUND_KEYS[kind]);
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (error) {
+    const quota = error?.name === "QuotaExceededError" || error?.code === 22;
+    return {
+      ok: false,
+      reason: quota ? "quota" : "unknown",
+      error,
+    };
   }
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isAudioFile(file) {
+  if (file.type && file.type.startsWith("audio/")) return true;
+  // 有些系统里 mp3 的 type 是空的，改看文件名后缀
+  const name = (file.name || "").toLowerCase();
+  return AUDIO_EXTENSIONS.some((ext) => name.endsWith(ext));
+}
+
+function showAlert({ eyebrow = "出了点问题", title, message }) {
+  $("#alert-eyebrow").textContent = eyebrow;
+  $("#alert-title").textContent = title;
+  $("#alert-copy").textContent = message;
+  openModal($("#alert-modal"));
+  setTimeout(() => $("#alert-ok").focus(), 50);
 }
 
 function getAudioContext() {
@@ -456,19 +483,39 @@ async function handleSoundFile(kind, event) {
   const file = event.target.files?.[0];
   event.target.value = "";
   if (!file) return;
-  if (!file.type.startsWith("audio/")) {
-    showToast("请选择音频文件");
+
+  const slotName = kind === "break" ? "休息结束" : "专注结束";
+
+  if (!isAudioFile(file)) {
+    showAlert({
+      eyebrow: "上传未成功",
+      title: "这不是可用的音频文件",
+      message: `「${file.name}」看起来不是 mp3 / wav / m4a 等音频。请换一个音效文件再试。`,
+    });
     return;
   }
+
   if (file.size > MAX_SOUND_BYTES) {
-    showToast("音效文件请小于 800KB");
+    showAlert({
+      eyebrow: "上传未成功",
+      title: "音效文件太大了",
+      message: `当前限制是 ${formatBytes(MAX_SOUND_BYTES)}，你选的「${file.name}」有 ${formatBytes(file.size)}。请压缩后再上传，或换一个更短的音效。`,
+    });
     return;
   }
+
   try {
     const dataUrl = await readSoundFile(file);
     const sound = { dataUrl, name: file.name };
-    if (!persistCustomSound(kind, sound)) {
-      showToast("音效太大，无法保存到本地");
+    const saved = persistCustomSound(kind, sound);
+    if (!saved.ok) {
+      showAlert({
+        eyebrow: "上传未成功",
+        title: "浏览器存不下这个音效",
+        message: saved.reason === "quota"
+          ? `「${file.name}」（${formatBytes(file.size)}）保存失败：本地存储空间不够。可先移除景观窗背景图，或换一个更小的音效（建议小于 300KB）。`
+          : `「${file.name}」读取成功了，但写入本地存储时失败。请换一个更小的文件，或清理本站数据后再试。`,
+      });
       return;
     }
     customSounds[kind] = sound;
@@ -476,9 +523,13 @@ async function handleSoundFile(kind, event) {
     saveState();
     updateSoundControls();
     playEndSound(kind, { force: true });
-    showToast(kind === "break" ? "休息结束音效已更新" : "专注结束音效已更新");
+    showToast(`${slotName}音效已更新`);
   } catch {
-    showToast("音效读取失败，换一个文件试试");
+    showAlert({
+      eyebrow: "上传未成功",
+      title: "音效读取失败",
+      message: `无法打开「${file.name}」。文件可能已损坏，或格式不被当前浏览器支持。请换一个 mp3 / wav 再试。`,
+    });
   }
 }
 
@@ -876,6 +927,7 @@ function bindEvents() {
     if (event.target === backdrop) closeModal(backdrop);
   }));
   $("#celebration-next").addEventListener("click", () => closeModal($("#celebration-modal")));
+  $("#alert-ok").addEventListener("click", () => closeModal($("#alert-modal")));
 
   $("#open-settings").addEventListener("click", openSettings);
   $("#close-settings").addEventListener("click", closeSettings);

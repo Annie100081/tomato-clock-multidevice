@@ -349,6 +349,10 @@ blockquote {
 }
 
 .modal-backdrop.is-open, .drawer-backdrop.is-open { opacity: 1; visibility: visible; }
+.alert-backdrop { z-index: 80; }
+.alert-modal h2 { margin-bottom: 12px; font-size: 26px; }
+.alert-modal #alert-copy { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.alert-modal .modal-actions { justify-content: center; }
 .modal { position: relative; width: min(470px, 100%); padding: 38px; border: 1px solid rgba(255,255,255,.5); border-radius: var(--radius-lg); background: var(--surface-solid); box-shadow: var(--shadow); transform: translateY(12px) scale(.98); transition: .25s ease; }
 .modal-backdrop.is-open .modal { transform: none; }
 .modal h2 { margin-bottom: 24px; font-size: 30px; }
