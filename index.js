@@ -1,26 +1,29 @@
 const STORAGE_KEY = "fanqie-yike-state-v1";
 const SCENERY_KEY = "fanqie-yike-scenery-v1";
-const SOUND_KEYS = {
+const SOUND_LIBRARY_KEY = "fanqie-yike-sound-library-v1";
+const SOUND_DB_NAME = "fanqie-yike-sounds-db";
+const SOUND_DB_VERSION = 1;
+const SOUND_STORE = "library";
+const LEGACY_SOUND_KEYS = {
   focus: "fanqie-yike-sound-focus-v1",
   break: "fanqie-yike-sound-break-v1",
 };
-const MAX_SOUND_BYTES = 800 * 1024;
+const MAX_SOUND_BYTES = 10 * 1024 * 1024;
+const MAX_CUSTOM_SOUNDS = 8;
 const AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".webm", ".mp4"];
 const SOUND_PRESETS = {
   focus: {
     default: { label: "默认 · 柔和合成", file: null },
     pluck: { label: "轻拨弦", file: "./sounds/focus-pluck.ogg" },
     glass: { label: "玻璃叮", file: "./sounds/focus-glass.ogg" },
-    custom: { label: "自定义上传", file: null },
   },
   break: {
     default: { label: "默认 · 惊喜合成", file: null },
     pizzicato: { label: "拨弦短句", file: "./sounds/break-pizzicato.ogg" },
     "8bit": { label: "8-bit 通关", file: "./sounds/break-8bit.ogg" },
-    custom: { label: "自定义上传", file: null },
   },
 };
-const SOUND_PRESET_IDS = {
+const BUILTIN_SOUND_IDS = {
   focus: Object.keys(SOUND_PRESETS.focus),
   break: Object.keys(SOUND_PRESETS.break),
 };
@@ -68,13 +71,6 @@ function loadState() {
     if (!saved) return cloneDefaults();
     const rawSettings = saved.settings || {};
     const settings = { ...DEFAULT_STATE.settings, ...rawSettings };
-    // 旧版只有「上传自定义」：若已有自定义音效且从未选过备选，继续沿用自定义
-    if (rawSettings.soundFocusPreset === undefined && loadCustomSound("focus")) {
-      settings.soundFocusPreset = "custom";
-    }
-    if (rawSettings.soundBreakPreset === undefined && loadCustomSound("break")) {
-      settings.soundBreakPreset = "custom";
-    }
     return {
       ...cloneDefaults(),
       ...saved,
@@ -88,7 +84,9 @@ function loadState() {
 
 let state = loadState();
 let sceneryImage = loadSceneryImage();
-let customSounds = loadCustomSounds();
+let soundLibrary = [];
+let pendingSoundUpload = null;
+let renamingSoundId = null;
 let previewAudio = null;
 let timer = {
   mode: "focus",
@@ -276,29 +274,147 @@ function resetTimer() {
   showToast("计时已重新开始");
 }
 
-function loadCustomSounds() {
-  return {
-    focus: loadCustomSound("focus"),
-    break: loadCustomSound("break"),
-  };
+function createSoundId() {
+  return crypto.randomUUID ? crypto.randomUUID() : `sound-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function loadCustomSound(kind) {
+function libraryPresetId(id) {
+  return `lib:${id}`;
+}
+
+function parseLibraryPreset(preset) {
+  if (!preset?.startsWith("lib:")) return null;
+  return preset.slice(4);
+}
+
+function suggestedSoundName(fileName = "") {
+  const base = fileName.replace(/\.[^.]+$/, "").trim();
+  return (base || "我的音效").slice(0, 24);
+}
+
+function openSoundDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(SOUND_DB_NAME, SOUND_DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(SOUND_STORE)) {
+        db.createObjectStore(SOUND_STORE, { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("indexeddb open failed"));
+  });
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [header, data] = String(dataUrl).split(",");
+  const mime = header.match(/:(.*?);/)?.[1] || "audio/mpeg";
+  const binary = atob(data || "");
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+function ensureSoundUrl(sound) {
+  if (!sound) return "";
+  if (sound.url) return sound.url;
+  if (sound.blob instanceof Blob) {
+    sound.url = URL.createObjectURL(sound.blob);
+    return sound.url;
+  }
+  return sound.dataUrl || "";
+}
+
+function revokeSoundUrl(sound) {
+  if (sound?.url) {
+    URL.revokeObjectURL(sound.url);
+    sound.url = "";
+  }
+}
+
+function loadLegacyCustomSound(kind) {
   try {
-    const raw = localStorage.getItem(SOUND_KEYS[kind]);
+    const raw = localStorage.getItem(LEGACY_SOUND_KEYS[kind]);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.dataUrl) return null;
-    return { dataUrl: parsed.dataUrl, name: parsed.name || "自定义音效" };
+    return {
+      id: createSoundId(),
+      name: suggestedSoundName(parsed.name) || (kind === "break" ? "旧休息音效" : "旧专注音效"),
+      dataUrl: parsed.dataUrl,
+    };
   } catch {
     return null;
   }
 }
 
-function persistCustomSound(kind, sound) {
+function readLocalStorageLibrary() {
   try {
-    if (sound) localStorage.setItem(SOUND_KEYS[kind], JSON.stringify(sound));
-    else localStorage.removeItem(SOUND_KEYS[kind]);
+    const raw = localStorage.getItem(SOUND_LIBRARY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item?.dataUrl && item?.name)
+      .slice(0, MAX_CUSTOM_SOUNDS)
+      .map((item) => ({
+        id: item.id || createSoundId(),
+        name: String(item.name).slice(0, 24),
+        dataUrl: item.dataUrl,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function loadSoundLibraryFromDb() {
+  const db = await openSoundDb();
+  try {
+    const rows = await new Promise((resolve, reject) => {
+      const tx = db.transaction(SOUND_STORE, "readonly");
+      const request = tx.objectStore(SOUND_STORE).getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error || new Error("indexeddb read failed"));
+    });
+    return rows
+      .filter((item) => item?.id && item?.name && (item.blob || item.dataUrl))
+      .slice(0, MAX_CUSTOM_SOUNDS)
+      .map((item) => ({
+        id: item.id,
+        name: String(item.name).slice(0, 24),
+        blob: item.blob instanceof Blob ? item.blob : null,
+        dataUrl: item.dataUrl || "",
+        mimeType: item.mimeType || item.blob?.type || "",
+        url: "",
+      }));
+  } finally {
+    db.close();
+  }
+}
+
+async function persistSoundLibrary(library = soundLibrary) {
+  try {
+    const db = await openSoundDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(SOUND_STORE, "readwrite");
+      const store = tx.objectStore(SOUND_STORE);
+      store.clear();
+      library.forEach((item) => {
+        store.put({
+          id: item.id,
+          name: item.name,
+          blob: item.blob instanceof Blob ? item.blob : null,
+          dataUrl: item.blob instanceof Blob ? null : (item.dataUrl || null),
+          mimeType: item.mimeType || item.blob?.type || "",
+        });
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("indexeddb write failed"));
+      tx.onabort = () => reject(tx.error || new Error("indexeddb aborted"));
+    });
+    db.close();
+    try { localStorage.removeItem(SOUND_LIBRARY_KEY); } catch { /* ignore */ }
     return { ok: true };
   } catch (error) {
     const quota = error?.name === "QuotaExceededError" || error?.code === 22;
@@ -310,6 +426,77 @@ function persistCustomSound(kind, sound) {
   }
 }
 
+async function loadSoundLibrary() {
+  let library = [];
+  try {
+    library = await loadSoundLibraryFromDb();
+  } catch {
+    library = [];
+  }
+
+  let migrated = false;
+  const fromLocal = readLocalStorageLibrary();
+  fromLocal.forEach((item) => {
+    if (library.length >= MAX_CUSTOM_SOUNDS) return;
+    if (library.some((sound) => sound.id === item.id || sound.dataUrl === item.dataUrl)) return;
+    const blob = dataUrlToBlob(item.dataUrl);
+    library.push({
+      id: item.id,
+      name: item.name,
+      blob,
+      dataUrl: "",
+      mimeType: blob.type,
+      url: "",
+    });
+    migrated = true;
+  });
+  if (fromLocal.length) {
+    try { localStorage.removeItem(SOUND_LIBRARY_KEY); } catch { /* ignore */ }
+  }
+
+  ["focus", "break"].forEach((kind) => {
+    if (library.length >= MAX_CUSTOM_SOUNDS) return;
+    const legacy = loadLegacyCustomSound(kind);
+    if (!legacy) return;
+    const blob = dataUrlToBlob(legacy.dataUrl);
+    const duplicate = library.some((sound) => sound.blob?.size === blob.size && sound.name === legacy.name);
+    if (!duplicate) {
+      library.push({
+        id: legacy.id,
+        name: legacy.name,
+        blob,
+        dataUrl: "",
+        mimeType: blob.type,
+        url: "",
+      });
+      migrated = true;
+    }
+    try { localStorage.removeItem(LEGACY_SOUND_KEYS[kind]); } catch { /* ignore */ }
+
+    const presetKey = kind === "break" ? "soundBreakPreset" : "soundFocusPreset";
+    if (state?.settings?.[presetKey] === "custom") {
+      state.settings[presetKey] = libraryPresetId(legacy.id);
+    }
+  });
+
+  if (migrated && library.length) {
+    const saved = await persistSoundLibrary(library);
+    if (!saved.ok) {
+      // 迁移失败时仍先提供内存中的音效，避免页面空白
+      console.warn("sound library migration failed", saved.error);
+    }
+  }
+
+  return library.map((item) => ({
+    ...item,
+    url: item.blob instanceof Blob ? URL.createObjectURL(item.blob) : "",
+  }));
+}
+
+function getLibrarySound(id) {
+  return soundLibrary.find((item) => item.id === id) || null;
+}
+
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -318,7 +505,6 @@ function formatBytes(bytes) {
 
 function isAudioFile(file) {
   if (file.type && file.type.startsWith("audio/")) return true;
-  // 有些系统里 mp3 的 type 是空的，改看文件名后缀
   const name = (file.name || "").toLowerCase();
   return AUDIO_EXTENSIONS.some((ext) => name.endsWith(ext));
 }
@@ -329,6 +515,22 @@ function showAlert({ eyebrow = "出了点问题", title, message }) {
   $("#alert-copy").textContent = message;
   openModal($("#alert-modal"));
   setTimeout(() => $("#alert-ok").focus(), 50);
+}
+
+function openSoundNameModal({ title, eyebrow, hint, value, onSave }) {
+  pendingSoundUpload = typeof onSave === "function" ? { onSave } : null;
+  renamingSoundId = null;
+  $("#sound-name-title").textContent = title;
+  $("#sound-name-eyebrow").textContent = eyebrow;
+  $("#sound-name-hint").textContent = hint;
+  $("#sound-name-input").value = value;
+  $("#sound-name-save").textContent = "保存";
+  openModal($("#sound-name-modal"));
+  setTimeout(() => {
+    const input = $("#sound-name-input");
+    input.focus();
+    input.select();
+  }, 50);
 }
 
 function getAudioContext() {
@@ -365,7 +567,6 @@ function playBreakSurprise() {
     master.gain.setValueAtTime(0.9, now);
     master.connect(context.destination);
 
-    // 明亮大调和弦冲击，制造「惊喜」开场
     [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
@@ -379,7 +580,6 @@ function playBreakSurprise() {
       oscillator.stop(now + 0.6);
     });
 
-    // 快速上行琶音，音量更大、更有跳跃感
     [784, 988, 1175, 1568].forEach((frequency, index) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
@@ -394,7 +594,6 @@ function playBreakSurprise() {
       oscillator.stop(start + 0.38);
     });
 
-    // 高频「叮」收尾，强化惊喜感
     const sparkle = context.createOscillator();
     const sparkleGain = context.createGain();
     sparkle.type = "sine";
@@ -426,23 +625,42 @@ function playFileSound(src) {
   });
 }
 
+function normalizeSoundPreset(kind, preset) {
+  if (BUILTIN_SOUND_IDS[kind].includes(preset)) return preset;
+  const libraryId = parseLibraryPreset(preset);
+  if (libraryId && getLibrarySound(libraryId)) return preset;
+  return "default";
+}
+
 function getSoundPreset(kind) {
   const key = kind === "break" ? "soundBreakPreset" : "soundFocusPreset";
-  const preset = state.settings[key];
-  return SOUND_PRESET_IDS[kind].includes(preset) ? preset : "default";
+  return normalizeSoundPreset(kind, state.settings[key]);
 }
 
 function setSoundPreset(kind, preset) {
-  if (kind === "break") state.settings.soundBreakPreset = preset;
-  else state.settings.soundFocusPreset = preset;
+  const next = normalizeSoundPreset(kind, preset);
+  if (kind === "break") state.settings.soundBreakPreset = next;
+  else state.settings.soundFocusPreset = next;
+}
+
+function getSoundLabel(kind, preset = getSoundPreset(kind)) {
+  const libraryId = parseLibraryPreset(preset);
+  if (libraryId) {
+    const sound = getLibrarySound(libraryId);
+    return sound ? sound.name : SOUND_PRESETS[kind].default.label;
+  }
+  return SOUND_PRESETS[kind][preset]?.label || SOUND_PRESETS[kind].default.label;
 }
 
 function playEndSound(kind, { force = false } = {}) {
   if (!force && !state.settings.sound) return;
   const preset = getSoundPreset(kind);
-  if (preset === "custom") {
-    if (customSounds[kind]?.dataUrl) {
-      playFileSound(customSounds[kind].dataUrl);
+  const libraryId = parseLibraryPreset(preset);
+  if (libraryId) {
+    const sound = getLibrarySound(libraryId);
+    const src = ensureSoundUrl(sound);
+    if (src) {
+      playFileSound(src);
       return;
     }
   } else {
@@ -456,18 +674,55 @@ function playEndSound(kind, { force = false } = {}) {
   else playFocusChime();
 }
 
+function renderLibraryPresetOptions(kind) {
+  const container = $(`#sound-presets-${kind}`);
+  $$(".is-library", container).forEach((node) => node.remove());
+  soundLibrary.forEach((sound) => {
+    const label = document.createElement("label");
+    label.className = "is-library";
+    label.innerHTML = `<input type="radio" name="sound-${kind}" value="${libraryPresetId(sound.id)}"><span></span>`;
+    $("span", label).textContent = sound.name;
+    container.appendChild(label);
+  });
+}
+
 function updateSoundControls() {
   ["focus", "break"].forEach((kind) => {
-    const preset = getSoundPreset(kind);
-    const custom = customSounds[kind];
-    const radio = $(`input[name="sound-${kind}"][value="${preset}"]`);
-    if (radio) radio.checked = true;
-    const label = preset === "custom" && custom
-      ? `自定义 · ${custom.name}`
-      : SOUND_PRESETS[kind][preset].label;
-    $(`#sound-label-${kind}`).textContent = label;
-    $(`#sound-reset-${kind}`).hidden = preset === "default" && !custom;
+    renderLibraryPresetOptions(kind);
+    let preset = getSoundPreset(kind);
+    const radios = $$(`input[name="sound-${kind}"]`);
+    const matched = radios.find((input) => input.value === preset);
+    if (matched) {
+      matched.checked = true;
+    } else {
+      const fallback = radios.find((input) => input.value === "default");
+      if (fallback) fallback.checked = true;
+      setSoundPreset(kind, "default");
+      preset = "default";
+    }
+    $(`#sound-label-${kind}`).textContent = getSoundLabel(kind, preset);
+    $(`#sound-reset-${kind}`).hidden = preset === "default";
   });
+
+  $("#sound-library-count").textContent = `${soundLibrary.length} / ${MAX_CUSTOM_SOUNDS}`;
+  $("#sound-library-empty").hidden = soundLibrary.length > 0;
+  const uploadLabel = $("#sound-library-upload-label");
+  uploadLabel.classList.toggle("is-disabled", soundLibrary.length >= MAX_CUSTOM_SOUNDS);
+  $("#sound-library-file").disabled = soundLibrary.length >= MAX_CUSTOM_SOUNDS;
+
+  $("#sound-library-list").innerHTML = soundLibrary.map((sound) => `
+    <li class="sound-library-item" data-sound-id="${sound.id}">
+      <div>
+        <strong title="${escapeHTML(sound.name)}">${escapeHTML(sound.name)}</strong>
+        <span class="sound-library-meta">可用于专注结束 / 休息结束</span>
+      </div>
+      <div class="sound-library-item-actions">
+        <button type="button" class="secondary-button small-action" data-library-preview="${sound.id}">试听</button>
+        <button type="button" class="text-button" data-library-rename="${sound.id}">改名</button>
+        <button type="button" class="text-button danger" data-library-delete="${sound.id}">删除</button>
+      </div>
+    </li>
+  `).join("");
 }
 
 function readSoundFile(file) {
@@ -479,12 +734,19 @@ function readSoundFile(file) {
   });
 }
 
-async function handleSoundFile(kind, event) {
+async function handleLibraryFile(event) {
   const file = event.target.files?.[0];
   event.target.value = "";
   if (!file) return;
 
-  const slotName = kind === "break" ? "休息结束" : "专注结束";
+  if (soundLibrary.length >= MAX_CUSTOM_SOUNDS) {
+    showAlert({
+      eyebrow: "上传未成功",
+      title: "音效库已满",
+      message: `最多只能保存 ${MAX_CUSTOM_SOUNDS} 个自定义音效。请先删除一个，再上传新的。`,
+    });
+    return;
+  }
 
   if (!isAudioFile(file)) {
     showAlert({
@@ -504,38 +766,144 @@ async function handleSoundFile(kind, event) {
     return;
   }
 
+  openSoundNameModal({
+    title: "怎么称呼这个音效？",
+    eyebrow: "给音效起个名字",
+    hint: "上传后会出现在「我的音效」里，也可在上方直接选用。",
+    value: suggestedSoundName(file.name),
+    onSave: async (name) => {
+      const blob = file.slice(0, file.size, file.type || "audio/mpeg");
+      const sound = {
+        id: createSoundId(),
+        name,
+        blob,
+        dataUrl: "",
+        mimeType: blob.type || "audio/mpeg",
+        url: "",
+      };
+      const nextLibrary = [...soundLibrary, sound];
+      const saved = await persistSoundLibrary(nextLibrary);
+      if (!saved.ok) {
+        showAlert({
+          eyebrow: "上传未成功",
+          title: "音效没有保存上",
+          message: saved.reason === "quota"
+            ? `「${name}」（${formatBytes(file.size)}）仍然太大，浏览器扩展存储也写不下。请换一个更小的文件后再试。`
+            : `「${name}」保存失败。请确认用 http://localhost 打开页面（不要直接双击 html），然后重试。`,
+        });
+        return false;
+      }
+      sound.url = URL.createObjectURL(blob);
+      soundLibrary = nextLibrary;
+      setSoundPreset("focus", libraryPresetId(sound.id));
+      saveState();
+      updateSoundControls();
+      playFileSound(sound.url);
+      showToast(`已添加音效「${name}」`);
+      return true;
+    },
+  });
+}
+
+async function handleSoundNameSubmit(event) {
+  event.preventDefault();
+  const name = $("#sound-name-input").value.trim();
+  if (!name) {
+    showToast("请先填写音效名称");
+    $("#sound-name-input").focus();
+    return;
+  }
+
+  const saveButton = $("#sound-name-save");
+  saveButton.disabled = true;
+
   try {
-    const dataUrl = await readSoundFile(file);
-    const sound = { dataUrl, name: file.name };
-    const saved = persistCustomSound(kind, sound);
-    if (!saved.ok) {
-      showAlert({
-        eyebrow: "上传未成功",
-        title: "浏览器存不下这个音效",
-        message: saved.reason === "quota"
-          ? `「${file.name}」（${formatBytes(file.size)}）保存失败：本地存储空间不够。可先移除景观窗背景图，或换一个更小的音效（建议小于 300KB）。`
-          : `「${file.name}」读取成功了，但写入本地存储时失败。请换一个更小的文件，或清理本站数据后再试。`,
-      });
+    if (renamingSoundId) {
+      const target = getLibrarySound(renamingSoundId);
+      if (!target) {
+        closeModal($("#sound-name-modal"));
+        renamingSoundId = null;
+        return;
+      }
+      const previousName = target.name;
+      target.name = name.slice(0, 24);
+      const saved = await persistSoundLibrary();
+      if (!saved.ok) {
+        target.name = previousName;
+        showAlert({
+          eyebrow: "改名未成功",
+          title: "名称没有保存上",
+          message: "写入浏览器存储时失败，请稍后再试。",
+        });
+        return;
+      }
+      renamingSoundId = null;
+      closeModal($("#sound-name-modal"));
+      updateSoundControls();
+      showToast(`已改名为「${name}」`);
       return;
     }
-    customSounds[kind] = sound;
-    setSoundPreset(kind, "custom");
-    saveState();
-    updateSoundControls();
-    playEndSound(kind, { force: true });
-    showToast(`${slotName}音效已更新`);
-  } catch {
-    showAlert({
-      eyebrow: "上传未成功",
-      title: "音效读取失败",
-      message: `无法打开「${file.name}」。文件可能已损坏，或格式不被当前浏览器支持。请换一个 mp3 / wav 再试。`,
-    });
+
+    if (!pendingSoundUpload?.onSave) {
+      closeModal($("#sound-name-modal"));
+      return;
+    }
+    const ok = await pendingSoundUpload.onSave(name.slice(0, 24));
+    if (ok !== false) {
+      pendingSoundUpload = null;
+      closeModal($("#sound-name-modal"));
+    }
+  } finally {
+    saveButton.disabled = false;
   }
 }
 
-function resetCustomSound(kind) {
-  customSounds[kind] = null;
-  persistCustomSound(kind, null);
+function renameLibrarySound(id) {
+  const sound = getLibrarySound(id);
+  if (!sound) return;
+  renamingSoundId = id;
+  pendingSoundUpload = null;
+  $("#sound-name-title").textContent = "修改音效名称";
+  $("#sound-name-eyebrow").textContent = "换个更好记的名字";
+  $("#sound-name-hint").textContent = "名称会显示在专注结束 / 休息结束的备选里。";
+  $("#sound-name-input").value = sound.name;
+  $("#sound-name-save").textContent = "保存";
+  openModal($("#sound-name-modal"));
+  setTimeout(() => {
+    const input = $("#sound-name-input");
+    input.focus();
+    input.select();
+  }, 50);
+}
+
+async function deleteLibrarySound(id) {
+  const sound = getLibrarySound(id);
+  if (!sound) return;
+  if (!window.confirm(`确定删除音效「${sound.name}」吗？`)) return;
+
+  const previous = soundLibrary;
+  soundLibrary = soundLibrary.filter((item) => item.id !== id);
+  const saved = await persistSoundLibrary();
+  if (!saved.ok) {
+    soundLibrary = previous;
+    showAlert({
+      eyebrow: "删除未成功",
+      title: "音效没有删掉",
+      message: "写入浏览器存储时失败，请稍后再试。",
+    });
+    return;
+  }
+
+  revokeSoundUrl(sound);
+  ["focus", "break"].forEach((kind) => {
+    if (parseLibraryPreset(getSoundPreset(kind)) === id) setSoundPreset(kind, "default");
+  });
+  saveState();
+  updateSoundControls();
+  showToast(`已删除「${sound.name}」`);
+}
+
+function resetSoundPreset(kind) {
   setSoundPreset(kind, "default");
   saveState();
   updateSoundControls();
@@ -544,12 +912,6 @@ function resetCustomSound(kind) {
 }
 
 function handleSoundPresetChange(kind, preset) {
-  if (preset === "custom" && !customSounds[kind]) {
-    updateSoundControls();
-    showToast("先上传一个音效文件");
-    $(`#sound-file-${kind}`).click();
-    return;
-  }
   setSoundPreset(kind, preset);
   saveState();
   updateSoundControls();
@@ -785,6 +1147,10 @@ function openModal(modal) {
 function closeModal(modal) {
   modal.classList.remove("is-open");
   modal.setAttribute("aria-hidden", "true");
+  if (modal.id === "sound-name-modal") {
+    pendingSoundUpload = null;
+    renamingSoundId = null;
+  }
   if (!$(".modal-backdrop.is-open") && !$("#settings-panel").classList.contains("is-open")) {
     document.body.style.overflow = "";
   }
@@ -841,10 +1207,8 @@ async function saveSettings(event) {
     soundBreakPreset: $('input[name="sound-break"]:checked')?.value || "default",
   };
 
-  if (next.soundFocusPreset === "custom" && !customSounds.focus) next.soundFocusPreset = "default";
-  if (next.soundBreakPreset === "custom" && !customSounds.break) next.soundBreakPreset = "default";
-  if (!SOUND_PRESET_IDS.focus.includes(next.soundFocusPreset)) next.soundFocusPreset = "default";
-  if (!SOUND_PRESET_IDS.break.includes(next.soundBreakPreset)) next.soundBreakPreset = "default";
+  next.soundFocusPreset = normalizeSoundPreset("focus", next.soundFocusPreset);
+  next.soundBreakPreset = normalizeSoundPreset("break", next.soundBreakPreset);
 
   if (next.notifications && Notification.permission === "default") {
     const permission = await Notification.requestPermission();
@@ -949,18 +1313,45 @@ function bindEvents() {
   $("#scenery-file").addEventListener("change", handleSceneryFile);
   $("#scenery-remove").addEventListener("click", removeScenery);
 
-  $("#sound-file-focus").addEventListener("change", (event) => handleSoundFile("focus", event));
-  $("#sound-file-break").addEventListener("change", (event) => handleSoundFile("break", event));
-  $("#sound-reset-focus").addEventListener("click", () => resetCustomSound("focus"));
-  $("#sound-reset-break").addEventListener("click", () => resetCustomSound("break"));
-  $$('input[name="sound-focus"]').forEach((input) => {
-    input.addEventListener("change", () => handleSoundPresetChange("focus", input.value));
+  $("#sound-library-file").addEventListener("change", handleLibraryFile);
+  $("#sound-library-upload-label").addEventListener("click", (event) => {
+    if (soundLibrary.length >= MAX_CUSTOM_SOUNDS) {
+      event.preventDefault();
+      showAlert({
+        eyebrow: "上传未成功",
+        title: "音效库已满",
+        message: `最多只能保存 ${MAX_CUSTOM_SOUNDS} 个自定义音效。请先删除一个，再上传新的。`,
+      });
+    }
   });
-  $$('input[name="sound-break"]').forEach((input) => {
-    input.addEventListener("change", () => handleSoundPresetChange("break", input.value));
+  $("#sound-name-form").addEventListener("submit", handleSoundNameSubmit);
+  $("#sound-reset-focus").addEventListener("click", () => resetSoundPreset("focus"));
+  $("#sound-reset-break").addEventListener("click", () => resetSoundPreset("break"));
+  $("#sound-presets-focus").addEventListener("change", (event) => {
+    if (event.target.matches('input[name="sound-focus"]')) {
+      handleSoundPresetChange("focus", event.target.value);
+    }
+  });
+  $("#sound-presets-break").addEventListener("change", (event) => {
+    if (event.target.matches('input[name="sound-break"]')) {
+      handleSoundPresetChange("break", event.target.value);
+    }
   });
   $$("[data-preview-sound]").forEach((button) => {
     button.addEventListener("click", () => playEndSound(button.dataset.previewSound, { force: true }));
+  });
+  $("#sound-library-list").addEventListener("click", (event) => {
+    const previewId = event.target.closest("[data-library-preview]")?.dataset.libraryPreview;
+    const renameId = event.target.closest("[data-library-rename]")?.dataset.libraryRename;
+    const deleteId = event.target.closest("[data-library-delete]")?.dataset.libraryDelete;
+    if (previewId) {
+      const sound = getLibrarySound(previewId);
+      if (sound) playFileSound(ensureSoundUrl(sound));
+    } else if (renameId) {
+      renameLibrarySound(renameId);
+    } else if (deleteId) {
+      deleteLibrarySound(deleteId);
+    }
   });
 
   $("#export-data").addEventListener("click", exportData);
@@ -983,8 +1374,16 @@ function bindEvents() {
   });
 }
 
-function init() {
+async function init() {
   bindEvents();
+  try {
+    soundLibrary = await loadSoundLibrary();
+  } catch (error) {
+    console.warn("sound library load failed", error);
+    soundLibrary = [];
+  }
+  // 旧音效迁移后，把选用关系一并写回本地
+  saveState();
   renderAll();
   applyScenery();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {

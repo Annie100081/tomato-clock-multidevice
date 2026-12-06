@@ -500,6 +500,58 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   outline-offset: 2px;
 }
 
+.sound-library {
+  margin: 14px 0 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+}
+.sound-library-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.sound-library-head strong { font-size: 13px; }
+.sound-library-head span { margin-left: 8px; color: var(--muted); font-size: 11px; }
+.sound-library-upload-label.is-disabled,
+#sound-library-upload-label.is-disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.sound-library #sound-library-empty { margin-top: 0; min-height: 88px; }
+.sound-library-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sound-library-list:empty { display: none; }
+.sound-library-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-solid);
+}
+.sound-library-item strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.sound-library-item .sound-library-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+.sound-library-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 /* 景观窗模式 */
 .scenery-layer {
   position: fixed;

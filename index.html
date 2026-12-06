@@ -205,6 +205,22 @@
     </section>
   </div>
 
+  <div class="modal-backdrop alert-backdrop" id="sound-name-modal" aria-hidden="true">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="sound-name-title">
+      <button class="modal-close" data-close-modal aria-label="关闭">×</button>
+      <p class="eyebrow" id="sound-name-eyebrow">给音效起个名字</p>
+      <h2 id="sound-name-title">怎么称呼这个音效？</h2>
+      <form id="sound-name-form">
+        <input id="sound-name-input" type="text" maxlength="24" placeholder="例如：清脆铃声" autocomplete="off">
+        <p class="scenery-hint" id="sound-name-hint">上传后会出现在「我的音效」里，方便你选用。</p>
+        <div class="modal-actions">
+          <button class="secondary-button" type="button" data-close-modal>取消</button>
+          <button class="primary-button small" type="submit" id="sound-name-save">保存</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <aside class="settings-panel" id="settings-panel" aria-hidden="true">
     <div class="settings-header">
       <div>
@@ -264,18 +280,13 @@
               <strong>专注结束</strong>
               <span class="sound-slot-label" id="sound-label-focus">默认 · 柔和合成</span>
             </div>
-            <div class="sound-presets" role="radiogroup" aria-label="专注结束音效备选">
+            <div class="sound-presets" id="sound-presets-focus" role="radiogroup" aria-label="专注结束音效备选">
               <label><input type="radio" name="sound-focus" value="default" checked><span>默认合成</span></label>
               <label><input type="radio" name="sound-focus" value="pluck"><span>轻拨弦</span></label>
               <label><input type="radio" name="sound-focus" value="glass"><span>玻璃叮</span></label>
-              <label><input type="radio" name="sound-focus" value="custom"><span>自定义</span></label>
             </div>
             <div class="sound-slot-actions">
               <button type="button" class="secondary-button small-action" data-preview-sound="focus">试听</button>
-              <label class="secondary-button small-action scenery-upload-btn">
-                上传
-                <input id="sound-file-focus" type="file" accept="audio/*" hidden>
-              </label>
               <button type="button" class="text-button danger" id="sound-reset-focus" hidden>恢复默认</button>
             </div>
           </div>
@@ -284,23 +295,34 @@
               <strong>休息结束</strong>
               <span class="sound-slot-label" id="sound-label-break">默认 · 惊喜合成</span>
             </div>
-            <div class="sound-presets" role="radiogroup" aria-label="休息结束音效备选">
+            <div class="sound-presets" id="sound-presets-break" role="radiogroup" aria-label="休息结束音效备选">
               <label><input type="radio" name="sound-break" value="default" checked><span>默认惊喜</span></label>
               <label><input type="radio" name="sound-break" value="pizzicato"><span>拨弦短句</span></label>
               <label><input type="radio" name="sound-break" value="8bit"><span>8-bit 通关</span></label>
-              <label><input type="radio" name="sound-break" value="custom"><span>自定义</span></label>
             </div>
             <div class="sound-slot-actions">
               <button type="button" class="secondary-button small-action" data-preview-sound="break">试听</button>
-              <label class="secondary-button small-action scenery-upload-btn">
-                上传
-                <input id="sound-file-break" type="file" accept="audio/*" hidden>
-              </label>
               <button type="button" class="text-button danger" id="sound-reset-break" hidden>恢复默认</button>
             </div>
           </div>
         </div>
-        <p class="scenery-hint">可直接切换内置备选；也可以上传自己的 mp3 / wav / m4a（建议小于 800KB）。内置音效来自 Kenney（CC0）。</p>
+        <div class="sound-library">
+          <div class="sound-library-head">
+            <div>
+              <strong>我的音效</strong>
+              <span id="sound-library-count">0 / 8</span>
+            </div>
+            <label class="secondary-button small-action scenery-upload-btn" id="sound-library-upload-label">
+              上传音效
+              <input id="sound-library-file" type="file" accept="audio/*" hidden>
+            </label>
+          </div>
+          <div class="empty-state compact" id="sound-library-empty">
+            <p>还没有自己的音效。上传后可以起个名字，并在上方选用。</p>
+          </div>
+          <ul class="sound-library-list" id="sound-library-list"></ul>
+        </div>
+        <p class="scenery-hint">最多保存 8 个自定义音效；每个不超过 10MB。音效保存在浏览器大容量存储中。内置音效来自 Kenney（CC0）。</p>
         <label class="toggle-row"><span>系统通知</span><input id="notifications-enabled" type="checkbox"><i></i></label>
         <label class="toggle-row"><span>自动开始休息</span><input id="auto-break" type="checkbox"><i></i></label>
       </fieldset>
